@@ -1,0 +1,12 @@
+# Imagens de conceito/referência (não usadas pelo código)
+CORE CONCEPT - MELTDOWN.png
+CORE CONCEPT - NORMAL.png
+
+# Arquivos de instruções e prompts da IA
+gemini.md
+starting prompt.txt
+
+# Arquivos padrão de sistema operacional e editor
+.DS_Store
+Thumbs.db
+.vscode/
