@@ -7,6 +7,8 @@
 The game puts the player in the shoes of a human operator urgently summoned by a sabotaged Artificial Intelligence to prevent a thermonuclear reactor core from collapsing into a micro black hole.
 
 ---
+## ▶️ PLAY NOW
+https://guihummes.github.io/CORE-complexity/
 
 ## 🎯 Pedagogical Purpose & Inclusion
 
