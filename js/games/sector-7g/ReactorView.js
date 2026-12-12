@@ -1,5 +1,5 @@
-import { EVENTS } from '../core/EventBus.js';
-import { GAME_STATES } from '../core/GameEngine.js';
+import { EVENTS } from '../../core/EventBus.js';
+import { GAME_STATES } from './Sector7GEngine.js';
 
 const PARTICLE_COUNT = 260;
 
@@ -7,15 +7,17 @@ export class ReactorView {
   #eventBus;
   #canvas;
   #ctx;
+  #resizeObserver = null;
   #width = 540;
-  #height = 960;
+  #height = 916;
   #centerX = 270;
-  #centerY = 368;
+  #centerY = 351;
   #baseRadius = 90;
 
   #rafId = null;
   #lastFrameTime = 0;
   #elapsed = 0;
+  #isDestroyed = false;
 
   #temperature = 45;
   #targetMeltdown = 0;
@@ -40,9 +42,10 @@ export class ReactorView {
   }
 
   start() {
-    if (this.#rafId) return;
+    if (this.#rafId || this.#isDestroyed) return;
     this.#lastFrameTime = performance.now();
     const loop = (now) => {
+      if (this.#isDestroyed) return;
       const dt = Math.min(0.05, (now - this.#lastFrameTime) / 1000);
       this.#lastFrameTime = now;
       this.#update(dt);
@@ -50,6 +53,20 @@ export class ReactorView {
       this.#rafId = requestAnimationFrame(loop);
     };
     this.#rafId = requestAnimationFrame(loop);
+  }
+
+  destroy() {
+    this.#isDestroyed = true;
+    if (this.#rafId) {
+      cancelAnimationFrame(this.#rafId);
+      this.#rafId = null;
+    }
+    if (this.#resizeObserver) {
+      this.#resizeObserver.disconnect();
+      this.#resizeObserver = null;
+    }
+    this.#particles = [];
+    this.#shockwaves = [];
   }
 
   #bindEvents() {
@@ -96,21 +113,22 @@ export class ReactorView {
 
   #setupResize() {
     const resize = () => {
-      const rect = this.#canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
+      const w = this.#canvas.clientWidth;
+      const h = this.#canvas.clientHeight;
+      if (!w || !h) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      this.#canvas.width = Math.round(rect.width * dpr);
-      this.#canvas.height = Math.round(rect.height * dpr);
+      this.#canvas.width = Math.round(w * dpr);
+      this.#canvas.height = Math.round(h * dpr);
       this.#ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      this.#width = rect.width;
-      this.#height = rect.height;
-      // Locked to corebackground.webp (1080x1920) exact plasma sphere center (540, 735)
-      this.#centerX = rect.width * 0.5;
-      this.#centerY = rect.height * 0.383;
-      this.#baseRadius = rect.width * 0.168;
+      this.#width = w;
+      this.#height = h;
+      this.#centerX = w * 0.5;
+      this.#centerY = h * 0.383;
+      this.#baseRadius = w * 0.168;
     };
     resize();
-    new ResizeObserver(resize).observe(this.#canvas);
+    this.#resizeObserver = new ResizeObserver(resize);
+    this.#resizeObserver.observe(this.#canvas);
   }
 
   #initParticles() {
@@ -184,9 +202,7 @@ export class ReactorView {
       const wave = this.#shockwaves[i];
       wave.radius += (wave.maxRadius - wave.radius) * Math.min(1, dt * 5.2);
       wave.alpha -= dt * 1.5;
-      if (wave.alpha <= 0.02) {
-        this.#shockwaves.splice(i, 1);
-      }
+      if (wave.alpha <= 0.02) this.#shockwaves.splice(i, 1);
     }
   }
 
@@ -195,29 +211,20 @@ export class ReactorView {
     ctx.clearRect(0, 0, this.#width, this.#height);
 
     ctx.save();
-    if (this.#isDimmed) {
-      this.#drawDimmingVeil();
-    }
-    if (this.#meltdownBlend < 0.96) {
-      this.#drawNormalPlasmaOverlay();
-    }
-    if (this.#meltdownBlend > 0.03) {
-      this.#drawBlackHoleEclipse();
-    }
+    if (this.#isDimmed) this.#drawDimmingVeil();
+    if (this.#meltdownBlend < 0.96) this.#drawNormalPlasmaOverlay();
+    if (this.#meltdownBlend > 0.03) this.#drawBlackHoleEclipse();
     this.#drawParticles();
     this.#drawElectricArcs();
     this.#drawShockwaves();
     ctx.restore();
 
-    if (this.#isPlaying) {
-      this.#drawCountdownRing();
-    }
+    if (this.#isPlaying) this.#drawCountdownRing();
   }
 
   #drawDimmingVeil() {
-    const ctx = this.#ctx;
-    ctx.fillStyle = 'rgba(2, 5, 10, 0.45)';
-    ctx.fillRect(0, 0, this.#width, this.#height);
+    this.#ctx.fillStyle = 'rgba(2, 5, 10, 0.45)';
+    this.#ctx.fillRect(0, 0, this.#width, this.#height);
   }
 
   #drawNormalPlasmaOverlay() {

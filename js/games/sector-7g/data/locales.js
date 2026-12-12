@@ -1,12 +1,5 @@
-export const SUPPORTED_LANGUAGES = Object.freeze([
-  { id: 'pt', shortLabel: 'PT', label: 'PT-BR' },
-  { id: 'en', shortLabel: 'EN', label: 'ENGLISH' }
-]);
-
-export const UI_TEXTS = Object.freeze({
+export const SECTOR_7G_TEXTS = Object.freeze({
   pt: {
-    htmlLang: 'pt-BR',
-    pageTitle: 'CORE // Complexidade Big O — Setor 7G',
     overlayKicker: 'USINA TERMONUCLEAR // SETOR 7G',
     overlayTitle: 'CORE COMPLEXITY',
     overlaySubtitle: 'Selecione seu nível operacional para calibrar o módulo Big O:',
@@ -31,13 +24,9 @@ export const UI_TEXTS = Object.freeze({
     statStreak: 'SEQUÊNCIA',
     btnRestart: 'JOGAR NOVAMENTE',
     btnChangeDiff: 'DIFICULDADE',
-    scoreLabel: 'PTS',
-    muteTitle: 'Silenciar / Ativar áudio',
-    langTitle: 'Alternar idioma (PT / EN)'
+    scoreLabel: 'PTS'
   },
   en: {
-    htmlLang: 'en',
-    pageTitle: 'CORE // Big O Complexity — Sector 7G',
     overlayKicker: 'THERMONUCLEAR PLANT // SECTOR 7G',
     overlayTitle: 'CORE COMPLEXITY',
     overlaySubtitle: 'Select your clearance level to calibrate the Big O module:',
@@ -62,8 +51,6 @@ export const UI_TEXTS = Object.freeze({
     statStreak: 'STREAK',
     btnRestart: 'PLAY AGAIN',
     btnChangeDiff: 'DIFFICULTY',
-    scoreLabel: 'PTS',
-    muteTitle: 'Mute / Unmute audio',
-    langTitle: 'Switch language (PT / EN)'
+    scoreLabel: 'PTS'
   }
 });

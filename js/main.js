@@ -1,62 +1,57 @@
-import { EventBus } from './core/EventBus.js';
-import { GameEngine } from './core/GameEngine.js';
-import { ALGORITHMS, COMPLEXITY_OPTIONS } from './data/algorithms.js';
+import { MinigameRegistry } from './core/MinigameRegistry.js';
+import { SceneManager } from './core/SceneManager.js';
 import { AUDIO_TRACKS } from './data/audioTracks.js';
-import { DIALOGUES } from './data/dialogues.js';
-import { DIFFICULTIES, GAME_CONFIG } from './data/difficulties.js';
-import { SUPPORTED_LANGUAGES, UI_TEXTS } from './data/locales.js';
+import { PLATFORM_TEXTS, SUPPORTED_LANGUAGES } from './data/platformLocales.js';
+import { SECTORS } from './data/sectors.js';
+import { HubScene } from './shell/HubScene.js';
+import { ShellUI } from './shell/ShellUI.js';
 import { AudioManager } from './systems/AudioManager.js';
-import { ReactorView } from './systems/ReactorView.js';
-import { UIManager } from './ui/UIManager.js';
-
-function getSavedLanguage() {
-  try {
-    const saved = localStorage.getItem('core_complexity_lang');
-    if (SUPPORTED_LANGUAGES.some((item) => item.id === saved)) {
-      return saved;
-    }
-  } catch {
-    // Fallback to default language
-  }
-  return 'pt';
-}
+import { LocaleManager } from './systems/LocaleManager.js';
+import { StorageManager } from './systems/StorageManager.js';
 
 function bootstrap() {
-  const eventBus = new EventBus();
-  const defaultLanguage = getSavedLanguage();
-  const reactorCanvas = document.getElementById('reactor-canvas');
-
-  new AudioManager({
-    eventBus,
-    tracks: AUDIO_TRACKS
-  });
-
-  const reactorView = new ReactorView({
-    eventBus,
-    canvas: reactorCanvas
-  });
-
-  new UIManager({
-    eventBus,
-    complexityOptions: COMPLEXITY_OPTIONS,
-    difficulties: DIFFICULTIES,
+  const i18n = new LocaleManager({
     languages: SUPPORTED_LANGUAGES,
-    uiTexts: UI_TEXTS,
+    dictionaries: PLATFORM_TEXTS,
+    defaultLanguage: 'pt'
+  });
+
+  const storage = new StorageManager();
+  const audio = new AudioManager({ tracks: AUDIO_TRACKS });
+  const registry = new MinigameRegistry();
+  registry.registerAll(SECTORS);
+
+  let sceneManager = null;
+
+  const shellUI = new ShellUI({
     rootDocument: document,
-    defaultLanguage
+    i18n,
+    audio,
+    onGoToHub: () => sceneManager.goToHub(),
+    onKeyDown: (event) => sceneManager.handleKeyDown(event)
   });
 
-  const gameEngine = new GameEngine({
-    eventBus,
-    algorithms: ALGORITHMS,
-    difficulties: DIFFICULTIES,
-    dialogues: DIALOGUES,
-    config: GAME_CONFIG,
-    defaultLanguage
+  sceneManager = new SceneManager({
+    containerEl: shellUI.getSceneRoot(),
+    clearContainer: () => shellUI.clearSceneRoot(),
+    registry,
+    hubFactory: () => new HubScene({ registry }),
+    audio,
+    i18n,
+    storage,
+    onRouteChange: (routeInfo) => shellUI.updateRoute(routeInfo)
   });
 
-  reactorView.start();
-  gameEngine.init();
+  i18n.subscribe((lang) => {
+    shellUI.syncLocale();
+    sceneManager.handleLocaleChange(lang);
+  });
+
+  audio.subscribeMute((isMuted) => {
+    shellUI.syncMute(isMuted);
+  });
+
+  sceneManager.goToHub();
 }
 
 document.addEventListener('DOMContentLoaded', bootstrap);

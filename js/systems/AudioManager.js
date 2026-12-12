@@ -1,7 +1,6 @@
 import { EVENTS } from '../core/EventBus.js';
 
 export class AudioManager {
-  #eventBus;
   #tracksConfig;
   #ctx = null;
   #masterGain = null;
@@ -16,16 +15,16 @@ export class AudioManager {
   #isDucked = false;
 
   #isMuted = false;
+  #isUnlocked = false;
   #isMusicActive = false;
   #lastTypeBeepTime = 0;
   #lastHoverTime = 0;
   #lastUrgencyTickTime = 0;
+  #muteListeners = new Set();
 
-  constructor({ eventBus, tracks }) {
-    this.#eventBus = eventBus;
+  constructor({ tracks }) {
     this.#tracksConfig = tracks;
     this.#initMusicTracks();
-    this.#bindEvents();
   }
 
   #initMusicTracks() {
@@ -41,33 +40,111 @@ export class AudioManager {
     return audio;
   }
 
-  #bindEvents() {
-    const bus = this.#eventBus;
-    bus.subscribe(EVENTS.ACTION_UNLOCK_AUDIO, () => this.#unlockAudio());
-    bus.subscribe(EVENTS.ACTION_TOGGLE_MUTE, () => this.#toggleMute());
-    bus.subscribe(EVENTS.ACTION_UI_HOVER, () => this.#playUiHoverSfx());
-    bus.subscribe(EVENTS.ACTION_UI_CLICK, () => this.#playUiClickSfx());
-    bus.subscribe(EVENTS.ACTION_SELECT_DIFFICULTY, () => this.#playBootConfirmSfx());
-    bus.subscribe(EVENTS.ACTION_ADVANCE_INTRO, () => this.#playIntroAdvanceSfx());
-    bus.subscribe(EVENTS.ON_TYPING_CHAR, () => this.#playTypingBeep());
-    bus.subscribe(EVENTS.ON_FAKEOUT_STARTED, () => this.#handleFakeoutStarted());
-    bus.subscribe(EVENTS.ON_FAKEOUT_BEAT_DROP, () => this.#handleBeatDrop());
-    bus.subscribe(EVENTS.ON_CHALLENGE_LOADED, () => this.#playChallengeLockSfx());
-    bus.subscribe(EVENTS.ON_TIMER_TICK, ({ ratio }) => this.#handleTimerUrgency(ratio));
-    bus.subscribe(EVENTS.ON_ANSWER_CORRECT, ({ streak }) => this.#playCorrectSfx(streak));
-    bus.subscribe(EVENTS.ON_ANSWER_WRONG, () => this.#playErrorSfx());
-    bus.subscribe(EVENTS.ON_ROUND_TIMEOUT, () => this.#playTimeoutSfx());
-    bus.subscribe(EVENTS.TRIGGER_MELTDOWN, () => this.#handleMeltdownEnter());
-    bus.subscribe(EVENTS.EXIT_MELTDOWN, () => this.#handleMeltdownExit());
-    bus.subscribe(EVENTS.ON_VICTORY, () => this.#playVictorySequence());
-    bus.subscribe(EVENTS.ON_DEFEAT, () => this.#playDefeatSequence());
-    bus.subscribe(EVENTS.ACTION_OPEN_DIFFICULTY, () => this.#stopAllMusic());
+  attachSceneBus(bus) {
+    const unsubs = [
+      bus.subscribe(EVENTS.ACTION_UI_HOVER, () => this.playUiHover()),
+      bus.subscribe(EVENTS.ACTION_UI_CLICK, () => this.playUiClick()),
+      bus.subscribe(EVENTS.ACTION_SELECT_DIFFICULTY, () => this.#playBootConfirmSfx()),
+      bus.subscribe(EVENTS.ACTION_ADVANCE_INTRO, () => this.#playIntroAdvanceSfx()),
+      bus.subscribe(EVENTS.ON_TYPING_CHAR, () => this.#playTypingBeep()),
+      bus.subscribe(EVENTS.ON_FAKEOUT_STARTED, () => this.#handleFakeoutStarted()),
+      bus.subscribe(EVENTS.ON_FAKEOUT_BEAT_DROP, () => this.#handleBeatDrop()),
+      bus.subscribe(EVENTS.ON_CHALLENGE_LOADED, () => this.#playChallengeLockSfx()),
+      bus.subscribe(EVENTS.ON_TIMER_TICK, ({ ratio }) => this.#handleTimerUrgency(ratio)),
+      bus.subscribe(EVENTS.ON_ANSWER_CORRECT, ({ streak }) => this.#playCorrectSfx(streak)),
+      bus.subscribe(EVENTS.ON_ANSWER_WRONG, () => this.#playErrorSfx()),
+      bus.subscribe(EVENTS.ON_ROUND_TIMEOUT, () => this.#playTimeoutSfx()),
+      bus.subscribe(EVENTS.TRIGGER_MELTDOWN, () => this.#handleMeltdownEnter()),
+      bus.subscribe(EVENTS.EXIT_MELTDOWN, () => this.#handleMeltdownExit()),
+      bus.subscribe(EVENTS.ON_VICTORY, () => this.#playVictorySequence()),
+      bus.subscribe(EVENTS.ON_DEFEAT, () => this.#playDefeatSequence()),
+      bus.subscribe(EVENTS.ACTION_OPEN_DIFFICULTY, () => this.stopMusic())
+    ];
+    return () => unsubs.forEach((unsub) => unsub());
   }
 
-  #unlockAudio() {
+  subscribeMute(handler) {
+    this.#muteListeners.add(handler);
+    return () => this.#muteListeners.delete(handler);
+  }
+
+  isMuted() {
+    return this.#isMuted;
+  }
+
+  unlock() {
+    if (this.#isUnlocked) {
+      this.#ensureContext();
+      return;
+    }
+    this.#isUnlocked = true;
     this.#ensureContext();
     this.#normalAudio.load();
     this.#meltdownAudio.load();
+  }
+
+  toggleMute() {
+    this.unlock();
+    this.#isMuted = !this.#isMuted;
+    this.#normalAudio.muted = this.#isMuted;
+    this.#meltdownAudio.muted = this.#isMuted;
+
+    if (this.#masterGain && this.#ctx) {
+      const target = this.#isMuted ? 0 : this.#tracksConfig.sfxMasterVolume;
+      this.#masterGain.gain.setTargetAtTime(target, this.#ctx.currentTime, 0.015);
+    }
+    if (!this.#isMuted) {
+      this.playUiClick();
+    }
+    this.#muteListeners.forEach((handler) => handler(this.#isMuted));
+  }
+
+  stopMusic() {
+    cancelAnimationFrame(this.#fadeRafId);
+    clearTimeout(this.#duckTimeoutId);
+    this.#fadeRafId = null;
+    this.#isDucked = false;
+    this.#isMusicActive = false;
+    this.#activeMode = null;
+
+    [this.#normalAudio, this.#meltdownAudio].forEach((audio) => {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.volume = 0;
+    });
+  }
+
+  playUiHover() {
+    if (!this.#isUnlocked || this.#isMuted) return;
+    const ctx = this.#ensureContext();
+    if (!ctx) return;
+    const now = performance.now();
+    if (now - this.#lastHoverTime < 55) return;
+    this.#lastHoverTime = now;
+
+    const t = ctx.currentTime;
+    this.#playTone({ freq: 1450, endFreq: 2150, start: t, duration: 0.045, type: 'sine', volume: 0.16 });
+    this.#playTone({ freq: 2900, start: t, duration: 0.025, type: 'triangle', volume: 0.09 });
+  }
+
+  playUiClick() {
+    const ctx = this.#ensureContext();
+    if (!ctx || this.#isMuted) return;
+    const t = ctx.currentTime;
+    this.#playTone({ freq: 620, endFreq: 1180, start: t, duration: 0.065, type: 'triangle', volume: 0.3 });
+    this.#playTone({ freq: 1850, endFreq: 1420, start: t + 0.02, duration: 0.05, type: 'sine', volume: 0.22 });
+    this.#playFilteredNoise({ start: t, duration: 0.03, freq: 3800, volume: 0.14 });
+  }
+
+  createFacade() {
+    return Object.freeze({
+      unlock: () => this.unlock(),
+      isMuted: () => this.isMuted(),
+      toggleMute: () => this.toggleMute(),
+      playUiHover: () => this.playUiHover(),
+      playUiClick: () => this.playUiClick(),
+      stopMusic: () => this.stopMusic()
+    });
   }
 
   #ensureContext() {
@@ -97,23 +174,8 @@ export class AudioManager {
     compressor.connect(this.#ctx.destination);
   }
 
-  #toggleMute() {
-    this.#isMuted = !this.#isMuted;
-    this.#normalAudio.muted = this.#isMuted;
-    this.#meltdownAudio.muted = this.#isMuted;
-
-    if (this.#masterGain && this.#ctx) {
-      const target = this.#isMuted ? 0 : this.#tracksConfig.sfxMasterVolume;
-      this.#masterGain.gain.setTargetAtTime(target, this.#ctx.currentTime, 0.015);
-    }
-    if (!this.#isMuted) {
-      this.#playUiClickSfx();
-    }
-    this.#eventBus.publish(EVENTS.ON_MUTE_CHANGED, { isMuted: this.#isMuted });
-  }
-
   #handleFakeoutStarted() {
-    this.#stopAllMusic();
+    this.stopMusic();
     const ctx = this.#ensureContext();
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -123,10 +185,8 @@ export class AudioManager {
 
   #handleBeatDrop() {
     const ctx = this.#ensureContext();
-    if (ctx) {
-      this.#playDropImpact(ctx.currentTime);
-    }
-    this.#stopAllMusic();
+    if (ctx) this.#playDropImpact(ctx.currentTime);
+    this.stopMusic();
     this.#isMusicActive = true;
     this.#activeMode = 'normal';
     this.#normalAudio.currentTime = 0;
@@ -208,49 +268,11 @@ export class AudioManager {
     }, durationMs);
   }
 
-  #stopAllMusic() {
-    cancelAnimationFrame(this.#fadeRafId);
-    clearTimeout(this.#duckTimeoutId);
-    this.#fadeRafId = null;
-    this.#isDucked = false;
-    this.#isMusicActive = false;
-    this.#activeMode = null;
-
-    [this.#normalAudio, this.#meltdownAudio].forEach((audio) => {
-      audio.pause();
-      audio.currentTime = 0;
-      audio.volume = 0;
-    });
-  }
-
   #safePlay(audio) {
     const promise = audio.play();
     if (promise && typeof promise.catch === 'function') {
       promise.catch(() => {});
     }
-  }
-
-  /* ==================== CYBERNETIC MENU & UI SFX ==================== */
-
-  #playUiHoverSfx() {
-    const ctx = this.#ensureContext();
-    if (!ctx || this.#isMuted) return;
-    const now = performance.now();
-    if (now - this.#lastHoverTime < 55) return;
-    this.#lastHoverTime = now;
-
-    const t = ctx.currentTime;
-    this.#playTone({ freq: 1450, endFreq: 2150, start: t, duration: 0.045, type: 'sine', volume: 0.16 });
-    this.#playTone({ freq: 2900, start: t, duration: 0.025, type: 'triangle', volume: 0.09 });
-  }
-
-  #playUiClickSfx() {
-    const ctx = this.#ensureContext();
-    if (!ctx || this.#isMuted) return;
-    const t = ctx.currentTime;
-    this.#playTone({ freq: 620, endFreq: 1180, start: t, duration: 0.065, type: 'triangle', volume: 0.3 });
-    this.#playTone({ freq: 1850, endFreq: 1420, start: t + 0.02, duration: 0.05, type: 'sine', volume: 0.22 });
-    this.#playFilteredNoise({ start: t, duration: 0.03, freq: 3800, volume: 0.14 });
   }
 
   #playBootConfirmSfx() {
@@ -282,8 +304,6 @@ export class AudioManager {
     const base = 1080 + Math.random() * 420;
     this.#playTone({ freq: base, endFreq: base * 1.12, start: t, duration: 0.028, type: 'square', volume: 0.11 });
   }
-
-  /* ==================== GAMEPLAY CYBERNETIC SFX ==================== */
 
   #playChallengeLockSfx() {
     const ctx = this.#ensureContext();
@@ -358,7 +378,7 @@ export class AudioManager {
   }
 
   #playVictorySequence() {
-    this.#stopAllMusic();
+    this.stopMusic();
     const ctx = this.#ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -376,7 +396,7 @@ export class AudioManager {
   }
 
   #playDefeatSequence() {
-    this.#stopAllMusic();
+    this.stopMusic();
     const ctx = this.#ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -385,8 +405,6 @@ export class AudioManager {
     this.#playTone({ freq: 620, endFreq: 95, start: now, duration: 1.4, type: 'square', volume: 0.3, distort: true });
     this.#playFilteredNoise({ start: now, duration: 2.0, freq: 1800, endFreq: 85, volume: 0.55 });
   }
-
-  /* ==================== SYNTHESIS PRIMITIVES ==================== */
 
   #playTone({ freq, endFreq = null, start, duration, type, volume, distort = false }) {
     const ctx = this.#ctx;

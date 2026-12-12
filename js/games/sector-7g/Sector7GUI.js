@@ -1,21 +1,16 @@
-import { EVENTS } from '../core/EventBus.js';
-import { GAME_STATES } from '../core/GameEngine.js';
+import { EVENTS } from '../../core/EventBus.js';
+import { GAME_STATES } from './Sector7GEngine.js';
 
-const STAGE_BASE_WIDTH = 540;
-const STAGE_BASE_HEIGHT = 960;
-const LANG_STORAGE_KEY = 'core_complexity_lang';
-
-export class UIManager {
+export class Sector7GUI {
   #eventBus;
+  #audio;
   #complexityOptions;
   #difficulties;
-  #languages;
   #uiTexts;
-  #rootDocument;
+  #containerEl;
 
   #els = {};
   #buttonMap = new Map();
-  #langButtons = new Map();
   #thermoBars = [];
 
   #typeTimerId = null;
@@ -23,6 +18,7 @@ export class UIManager {
   #armsTimerId = null;
   #visorTimerId = null;
   #degreeTimerId = null;
+
   #displayedDegrees = null;
   #targetDegrees = 1610;
   #thermalOffset = 0;
@@ -30,97 +26,107 @@ export class UIManager {
   #isMeltdown = false;
   #currentState = GAME_STATES.SELECT_DIFFICULTY;
   #language = 'pt';
-  #audioUnlocked = false;
 
   constructor({
     eventBus,
+    audio,
     complexityOptions,
     difficulties,
-    languages,
     uiTexts,
-    rootDocument,
+    containerEl,
     defaultLanguage = 'pt'
   }) {
     this.#eventBus = eventBus;
+    this.#audio = audio;
     this.#complexityOptions = complexityOptions;
     this.#difficulties = difficulties;
-    this.#languages = languages;
     this.#uiTexts = uiTexts;
-    this.#rootDocument = rootDocument;
+    this.#containerEl = containerEl;
     this.#language = defaultLanguage;
 
-    this.#cacheElements(rootDocument);
-    this.#renderLanguageSwitcher();
+    this.#cacheElements(containerEl);
     this.#renderDifficulties();
     this.#renderComplexityButtons();
     this.#renderThermometerBars();
     this.#applyStaticTexts();
-    this.#setupStageScaling();
-    this.#bindDomEvents(rootDocument);
+    this.#bindDomEvents();
     this.#bindBusEvents();
   }
 
-  #cacheElements(doc) {
-    this.#els = {
-      gameStage: doc.getElementById('game-stage'),
-      chassis: doc.getElementById('console-chassis'),
-      damageFlash: doc.getElementById('damage-flash'),
-      successFlash: doc.getElementById('success-flash'),
-      tempDegrees: doc.getElementById('temp-degrees'),
-      tempPercent: doc.getElementById('temp-percent-badge'),
-      scoreLabel: doc.getElementById('score-label'),
-      scoreValue: doc.getElementById('score-value'),
-      scorePopup: doc.getElementById('score-popup'),
-      streakBadge: doc.getElementById('streak-badge'),
-      gaugeNeedle1: doc.getElementById('gauge-needle-1'),
-      gaugeNeedle2: doc.getElementById('gauge-needle-2'),
-      chamberStatus: doc.getElementById('chamber-status-text'),
-      armsSvg: doc.getElementById('robotic-arms-svg'),
-      thermometerBars: doc.getElementById('thermometer-bars'),
-      challengeBar: doc.getElementById('challenge-bar'),
-      challengeText: doc.getElementById('challenge-text'),
-      complexityGrid: doc.getElementById('complexity-buttons'),
-      aiAvatar: doc.getElementById('ai-avatar'),
-      aiText: doc.getElementById('ai-text'),
-      aiControls: doc.getElementById('ai-controls'),
-      btnIntroNext: doc.getElementById('btn-intro-next'),
-      btnIntroSkip: doc.getElementById('btn-intro-skip'),
-      difficultyOverlay: doc.getElementById('difficulty-overlay'),
-      difficultyList: doc.getElementById('difficulty-list'),
-      diffKicker: doc.getElementById('diff-kicker'),
-      diffTitle: doc.getElementById('diff-title'),
-      diffSubtitle: doc.getElementById('diff-subtitle'),
-      skipIntroCheckbox: doc.getElementById('checkbox-skip-intro'),
-      skipIntroText: doc.getElementById('skip-intro-text'),
-      difficultyPill: doc.getElementById('difficulty-pill'),
-      endgameOverlay: doc.getElementById('endgame-overlay'),
-      endgameKicker: doc.getElementById('endgame-kicker'),
-      endgameTitle: doc.getElementById('endgame-title'),
-      endgameStats: doc.getElementById('endgame-stats'),
-      btnRestart: doc.getElementById('btn-restart'),
-      btnChangeDiff: doc.getElementById('btn-change-diff'),
-      btnMute: doc.getElementById('btn-mute'),
-      btnLangToggle: doc.getElementById('btn-lang-toggle'),
-      langSwitcher: doc.getElementById('lang-switcher'),
-      iconSoundOn: doc.getElementById('icon-sound-on'),
-      iconSoundOff: doc.getElementById('icon-sound-off')
-    };
+  handleKeyDown(event) {
+    if (event.repeat) return;
+    this.#audio.unlock();
+
+    if (this.#currentState === GAME_STATES.PLAYING) {
+      const match = this.#complexityOptions.find((opt) => opt.keyHint === event.key);
+      if (match) {
+        this.#eventBus.publish(EVENTS.ACTION_SUBMIT_ANSWER, { complexity: match.id });
+      }
+      return;
+    }
+
+    if (this.#currentState === GAME_STATES.INTRO && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      this.#eventBus.publish(EVENTS.ACTION_ADVANCE_INTRO);
+    }
   }
 
-  #renderLanguageSwitcher() {
-    this.#els.langSwitcher.innerHTML = '';
-    this.#langButtons.clear();
-    this.#languages.forEach((lang) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'lang-pill-btn';
-      btn.textContent = lang.label;
-      btn.addEventListener('mouseenter', () => this.#emitHover());
-      btn.addEventListener('click', () => this.#selectLanguage(lang.id));
-      this.#langButtons.set(lang.id, btn);
-      this.#els.langSwitcher.appendChild(btn);
-    });
-    this.#syncLanguageButtons();
+  destroy() {
+    clearInterval(this.#typeTimerId);
+    clearInterval(this.#decodeTimerId);
+    clearInterval(this.#degreeTimerId);
+    clearTimeout(this.#armsTimerId);
+    clearTimeout(this.#visorTimerId);
+    this.#typeTimerId = null;
+    this.#decodeTimerId = null;
+    this.#degreeTimerId = null;
+    this.#armsTimerId = null;
+    this.#visorTimerId = null;
+    document.body.classList.remove('meltdown-ambient');
+    this.#buttonMap.clear();
+    this.#thermoBars = [];
+  }
+
+  #cacheElements(root) {
+    const q = (id) => root.querySelector(`#${id}`);
+    this.#els = {
+      chassis: q('console-chassis'),
+      damageFlash: q('damage-flash'),
+      successFlash: q('success-flash'),
+      tempDegrees: q('temp-degrees'),
+      tempPercent: q('temp-percent-badge'),
+      scoreLabel: q('score-label'),
+      scoreValue: q('score-value'),
+      scorePopup: q('score-popup'),
+      streakBadge: q('streak-badge'),
+      gaugeNeedle1: q('gauge-needle-1'),
+      gaugeNeedle2: q('gauge-needle-2'),
+      chamberStatus: q('chamber-status-text'),
+      armsSvg: q('robotic-arms-svg'),
+      thermometerBars: q('thermometer-bars'),
+      challengeBar: q('challenge-bar'),
+      challengeText: q('challenge-text'),
+      complexityGrid: q('complexity-buttons'),
+      aiAvatar: q('ai-avatar'),
+      aiText: q('ai-text'),
+      aiControls: q('ai-controls'),
+      btnIntroNext: q('btn-intro-next'),
+      btnIntroSkip: q('btn-intro-skip'),
+      difficultyOverlay: q('difficulty-overlay'),
+      difficultyList: q('difficulty-list'),
+      diffKicker: q('diff-kicker'),
+      diffTitle: q('diff-title'),
+      diffSubtitle: q('diff-subtitle'),
+      skipIntroCheckbox: q('checkbox-skip-intro'),
+      skipIntroText: q('skip-intro-text'),
+      difficultyPill: q('difficulty-pill'),
+      endgameOverlay: q('endgame-overlay'),
+      endgameKicker: q('endgame-kicker'),
+      endgameTitle: q('endgame-title'),
+      endgameStats: q('endgame-stats'),
+      btnRestart: q('btn-restart'),
+      btnChangeDiff: q('btn-change-diff')
+    };
   }
 
   #renderDifficulties() {
@@ -137,9 +143,9 @@ export class UIManager {
         </div>
         <div class="diff-desc">${this.#localize(diff.description)}</div>
       `;
-      btn.addEventListener('mouseenter', () => this.#emitHover());
+      btn.addEventListener('mouseenter', () => this.#eventBus.publish(EVENTS.ACTION_UI_HOVER));
       btn.addEventListener('click', () => {
-        this.#unlockAudioOnce();
+        this.#audio.unlock();
         this.#eventBus.publish(EVENTS.ACTION_SELECT_DIFFICULTY, {
           difficultyId: diff.id,
           skipIntro: this.#els.skipIntroCheckbox.checked
@@ -165,10 +171,10 @@ export class UIManager {
         <span class="btn-subtitle">${this.#localize(option.subtitle)}</span>
       `;
       btn.addEventListener('mouseenter', () => {
-        if (!btn.disabled) this.#emitHover();
+        if (!btn.disabled) this.#eventBus.publish(EVENTS.ACTION_UI_HOVER);
       });
       btn.addEventListener('click', () => {
-        this.#unlockAudioOnce();
+        this.#audio.unlock();
         this.#eventBus.publish(EVENTS.ACTION_SUBMIT_ANSWER, { complexity: option.id });
       });
       this.#buttonMap.set(option.id, btn);
@@ -191,99 +197,40 @@ export class UIManager {
     }
   }
 
-  #setupStageScaling() {
-    const updateScale = () => this.#updateStageScale();
-    updateScale();
-    window.addEventListener('resize', updateScale);
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', updateScale);
-    }
-  }
-
-  #updateStageScale() {
-    const stage = this.#els.gameStage;
-    if (!stage) return;
-    const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
-    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-    const scale = Math.min(vw / STAGE_BASE_WIDTH, vh / STAGE_BASE_HEIGHT);
-    stage.style.transform = `scale(${scale})`;
-  }
-
-  #bindDomEvents(doc) {
+  #bindDomEvents() {
     const hoverTargets = [
       this.#els.btnIntroNext,
       this.#els.btnIntroSkip,
       this.#els.btnRestart,
-      this.#els.btnChangeDiff,
-      this.#els.btnMute,
-      this.#els.btnLangToggle
+      this.#els.btnChangeDiff
     ];
-    hoverTargets.forEach((el) => el.addEventListener('mouseenter', () => this.#emitHover()));
+    hoverTargets.forEach((el) => {
+      el.addEventListener('mouseenter', () => this.#eventBus.publish(EVENTS.ACTION_UI_HOVER));
+    });
 
-    this.#els.btnLangToggle.addEventListener('click', () => this.#cycleLanguage());
     this.#els.skipIntroCheckbox.addEventListener('change', () => {
-      this.#unlockAudioOnce();
+      this.#audio.unlock();
       this.#eventBus.publish(EVENTS.ACTION_UI_CLICK);
     });
     this.#els.btnIntroNext.addEventListener('click', () => {
-      this.#unlockAudioOnce();
+      this.#audio.unlock();
       this.#eventBus.publish(EVENTS.ACTION_ADVANCE_INTRO);
     });
     this.#els.btnIntroSkip.addEventListener('click', () => {
-      this.#unlockAudioOnce();
+      this.#audio.unlock();
       this.#eventBus.publish(EVENTS.ACTION_UI_CLICK);
       this.#eventBus.publish(EVENTS.ACTION_SKIP_INTRO);
     });
     this.#els.btnRestart.addEventListener('click', () => {
-      this.#unlockAudioOnce();
+      this.#audio.unlock();
       this.#eventBus.publish(EVENTS.ACTION_UI_CLICK);
       this.#eventBus.publish(EVENTS.ACTION_RESTART_GAME);
     });
     this.#els.btnChangeDiff.addEventListener('click', () => {
-      this.#unlockAudioOnce();
+      this.#audio.unlock();
       this.#eventBus.publish(EVENTS.ACTION_UI_CLICK);
       this.#eventBus.publish(EVENTS.ACTION_OPEN_DIFFICULTY);
     });
-    this.#els.btnMute.addEventListener('click', () => {
-      this.#unlockAudioOnce();
-      this.#eventBus.publish(EVENTS.ACTION_TOGGLE_MUTE);
-    });
-    doc.addEventListener('keydown', (event) => this.#handleKeydown(event));
-  }
-
-  #selectLanguage(langId) {
-    this.#unlockAudioOnce();
-    this.#eventBus.publish(EVENTS.ACTION_UI_CLICK);
-    this.#eventBus.publish(EVENTS.ACTION_SET_LANGUAGE, { language: langId });
-  }
-
-  #cycleLanguage() {
-    const idx = this.#languages.findIndex((item) => item.id === this.#language);
-    const next = this.#languages[(idx + 1) % this.#languages.length];
-    this.#selectLanguage(next.id);
-  }
-
-  #emitHover() {
-    if (!this.#audioUnlocked) return;
-    this.#eventBus.publish(EVENTS.ACTION_UI_HOVER);
-  }
-
-  #handleKeydown(event) {
-    if (event.repeat) return;
-    this.#unlockAudioOnce();
-
-    if (this.#currentState === GAME_STATES.PLAYING) {
-      const match = this.#complexityOptions.find((opt) => opt.keyHint === event.key);
-      if (match) {
-        this.#eventBus.publish(EVENTS.ACTION_SUBMIT_ANSWER, { complexity: match.id });
-      }
-      return;
-    }
-
-    if (this.#currentState === GAME_STATES.INTRO && (event.key === 'Enter' || event.key === ' ')) {
-      event.preventDefault();
-      this.#eventBus.publish(EVENTS.ACTION_ADVANCE_INTRO);
-    }
   }
 
   #bindBusEvents() {
@@ -302,13 +249,10 @@ export class UIManager {
     bus.subscribe(EVENTS.ON_DIALOGUE_SHOW, (payload) => this.#showDialogue(payload));
     bus.subscribe(EVENTS.ON_VICTORY, (payload) => this.#showEndgame(true, payload));
     bus.subscribe(EVENTS.ON_DEFEAT, (payload) => this.#showEndgame(false, payload));
-    bus.subscribe(EVENTS.ON_MUTE_CHANGED, ({ isMuted }) => this.#updateMuteIcon(isMuted));
   }
 
   #handleLanguageChanged({ language, state, difficulty, challenge, temperature, isMeltdown, endgame }) {
     this.#language = language;
-    this.#persistLanguage(language);
-    this.#syncLanguageButtons();
     this.#applyStaticTexts();
     this.#renderDifficulties();
     this.#renderComplexityButtons();
@@ -325,8 +269,6 @@ export class UIManager {
 
   #applyStaticTexts() {
     const t = this.#texts();
-    this.#rootDocument.documentElement.lang = t.htmlLang;
-    this.#rootDocument.title = t.pageTitle;
     this.#els.diffKicker.textContent = t.overlayKicker;
     this.#els.diffTitle.textContent = t.overlayTitle;
     this.#els.diffSubtitle.textContent = t.overlaySubtitle;
@@ -335,16 +277,6 @@ export class UIManager {
     this.#els.btnRestart.textContent = t.btnRestart;
     this.#els.btnChangeDiff.textContent = t.btnChangeDiff;
     this.#els.scoreLabel.textContent = t.scoreLabel;
-    this.#els.btnMute.title = t.muteTitle;
-    this.#els.btnLangToggle.title = t.langTitle;
-  }
-
-  #syncLanguageButtons() {
-    const active = this.#languages.find((item) => item.id === this.#language) || this.#languages[0];
-    this.#els.btnLangToggle.textContent = active.shortLabel;
-    this.#langButtons.forEach((btn, id) => {
-      btn.classList.toggle('is-active', id === this.#language);
-    });
   }
 
   #handleStateChange({ state, difficulty }) {
@@ -355,7 +287,6 @@ export class UIManager {
     if (difficulty) {
       this.#els.difficultyPill.textContent = this.#localize(difficulty.badge);
     }
-
     this.#els.difficultyOverlay.classList.toggle('hidden', state !== GAME_STATES.SELECT_DIFFICULTY);
     const isEndgame = state === GAME_STATES.VICTORY || state === GAME_STATES.DEFEAT;
     this.#els.endgameOverlay.classList.toggle('hidden', !isEndgame);
@@ -455,12 +386,8 @@ export class UIManager {
     this.#els.scoreValue.textContent = String(score);
     const showStreak = streak >= 2;
     this.#els.streakBadge.classList.toggle('hidden', !showStreak);
-    if (showStreak) {
-      this.#els.streakBadge.textContent = `x${streak}`;
-    }
-    if (delta > 0) {
-      this.#triggerScorePopup(`+${delta}`);
-    }
+    if (showStreak) this.#els.streakBadge.textContent = `x${streak}`;
+    if (delta > 0) this.#triggerScorePopup(`+${delta}`);
   }
 
   #triggerScorePopup(text) {
@@ -568,9 +495,7 @@ export class UIManager {
     arms.classList.remove('arms-recoil', 'arms-tremble');
     void arms.offsetWidth;
     arms.classList.add(className);
-    this.#armsTimerId = setTimeout(() => {
-      arms.classList.remove(className);
-    }, durationMs);
+    this.#armsTimerId = setTimeout(() => arms.classList.remove(className), durationMs);
   }
 
   #setMeltdownVisual(active) {
@@ -594,7 +519,6 @@ export class UIManager {
     const hasIntro = controls && controls.type === 'intro';
     this.#els.aiControls.classList.toggle('hidden', !hasIntro);
     if (!hasIntro) return;
-
     this.#els.btnIntroNext.textContent = controls.buttonLabel;
     this.#els.btnIntroNext.classList.toggle('ready-btn', Boolean(controls.isReadyPrompt));
     this.#els.btnIntroSkip.classList.toggle('hidden', Boolean(controls.isReadyPrompt));
@@ -635,15 +559,7 @@ export class UIManager {
     `;
 
     this.#els.chamberStatus.textContent = isVictory ? t.statusStable : t.statusCollapse;
-    if (!isVictory) {
-      this.#els.chassis.classList.add('defeat-glitch');
-    }
-  }
-
-  #updateMuteIcon(isMuted) {
-    this.#els.btnMute.classList.toggle('is-muted', isMuted);
-    this.#els.iconSoundOn.classList.toggle('hidden', isMuted);
-    this.#els.iconSoundOff.classList.toggle('hidden', !isMuted);
+    if (!isVictory) this.#els.chassis.classList.add('defeat-glitch');
   }
 
   #setButtonsEnabled(enabled) {
@@ -659,12 +575,6 @@ export class UIManager {
     });
   }
 
-  #unlockAudioOnce() {
-    if (this.#audioUnlocked) return;
-    this.#audioUnlocked = true;
-    this.#eventBus.publish(EVENTS.ACTION_UNLOCK_AUDIO);
-  }
-
   #texts() {
     return this.#uiTexts[this.#language] || this.#uiTexts.pt;
   }
@@ -674,13 +584,5 @@ export class UIManager {
       return value[this.#language] || value.pt || '';
     }
     return value || '';
-  }
-
-  #persistLanguage(lang) {
-    try {
-      localStorage.setItem(LANG_STORAGE_KEY, lang);
-    } catch {
-      // Ignore storage errors in restricted environments
-    }
   }
 }

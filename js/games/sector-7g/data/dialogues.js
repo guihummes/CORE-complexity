@@ -95,7 +95,7 @@ export const DIALOGUES = Object.freeze({
     {
       text: {
         pt: 'NA MOSCA! RESFRIANDO O NÚCLEO. Continue assim e talvez eu não precise formatar o planeta.',
-        en: "BULLSEYE! COOLING THE CORE. Keep this up and I might not have to format the planet."
+        en: 'BULLSEYE! COOLING THE CORE. Keep this up and I might not have to format the planet.'
       },
       mood: 'alert'
     }

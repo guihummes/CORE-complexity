@@ -6,9 +6,6 @@ export const EVENTS = Object.freeze({
   ACTION_SUBMIT_ANSWER: 'ACTION_SUBMIT_ANSWER',
   ACTION_RESTART_GAME: 'ACTION_RESTART_GAME',
   ACTION_OPEN_DIFFICULTY: 'ACTION_OPEN_DIFFICULTY',
-  ACTION_TOGGLE_MUTE: 'ACTION_TOGGLE_MUTE',
-  ACTION_SET_LANGUAGE: 'ACTION_SET_LANGUAGE',
-  ACTION_UNLOCK_AUDIO: 'ACTION_UNLOCK_AUDIO',
   ACTION_UI_HOVER: 'ACTION_UI_HOVER',
   ACTION_UI_CLICK: 'ACTION_UI_CLICK',
 
@@ -30,7 +27,6 @@ export const EVENTS = Object.freeze({
   ON_DEFEAT: 'ON_DEFEAT',
 
   // System feedback events
-  ON_MUTE_CHANGED: 'ON_MUTE_CHANGED',
   ON_LANGUAGE_CHANGED: 'ON_LANGUAGE_CHANGED',
   ON_TYPING_CHAR: 'ON_TYPING_CHAR',
   ON_DIALOGUE_COMPLETE: 'ON_DIALOGUE_COMPLETE'
@@ -58,5 +54,9 @@ export class EventBus {
     const handlers = this.#listeners.get(eventName);
     if (!handlers) return;
     handlers.forEach((handler) => handler(payload));
+  }
+
+  clear() {
+    this.#listeners.clear();
   }
 }

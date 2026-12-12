@@ -1,4 +1,4 @@
-import { EVENTS } from './EventBus.js';
+import { EVENTS } from '../../core/EventBus.js';
 
 export const GAME_STATES = Object.freeze({
   SELECT_DIFFICULTY: 'SELECT_DIFFICULTY',
@@ -9,7 +9,7 @@ export const GAME_STATES = Object.freeze({
   DEFEAT: 'DEFEAT'
 });
 
-export class GameEngine {
+export class Sector7GEngine {
   #eventBus;
   #algorithms;
   #difficulties;
@@ -22,6 +22,8 @@ export class GameEngine {
   #temperature = 45;
   #score = 0;
   #isMeltdown = false;
+  #isPaused = false;
+  #pausedRemainingMs = 0;
   #introIndex = 0;
   #deck = [];
   #currentChallenge = null;
@@ -52,21 +54,41 @@ export class GameEngine {
   init() {
     this.#resetMetrics();
     this.#setState(GAME_STATES.SELECT_DIFFICULTY);
-    this.#eventBus.publish(EVENTS.ON_LANGUAGE_CHANGED, {
-      language: this.#language,
-      state: this.#state,
-      difficulty: this.#difficulty,
-      challenge: this.#currentChallenge,
-      temperature: this.#temperature,
-      isMeltdown: this.#isMeltdown,
-      endgame: this.#lastEndgame
-    });
+    this.#publishLanguageSnapshot();
     this.#publishTemperature();
     this.#publishScore(0);
-    this.#publishDialogue({
-      ...this.#dialogues.standby,
-      controls: null
-    });
+    this.#publishDialogue({ ...this.#dialogues.standby, controls: null });
+  }
+
+  setLanguage(language) {
+    if (!language || language === this.#language) return;
+    this.#language = language;
+    this.#publishLanguageSnapshot();
+    if (this.#lastDialogue) {
+      this.#publishDialogue(this.#lastDialogue, true);
+    }
+  }
+
+  pause() {
+    if (this.#isPaused || this.#state !== GAME_STATES.PLAYING) return;
+    this.#isPaused = true;
+    this.#pausedRemainingMs = Math.max(0, this.#roundDurationMs - (Date.now() - this.#roundStartTime));
+    clearInterval(this.#roundTimerId);
+    this.#roundTimerId = null;
+  }
+
+  resume() {
+    if (!this.#isPaused || this.#state !== GAME_STATES.PLAYING) return;
+    this.#isPaused = false;
+    if (!this.#isTransitioning && this.#currentChallenge) {
+      this.#roundStartTime = Date.now() - (this.#roundDurationMs - this.#pausedRemainingMs);
+      this.#startRoundTimer();
+    }
+  }
+
+  destroy() {
+    this.#clearTimers();
+    this.#isPaused = false;
   }
 
   #bindEvents() {
@@ -81,13 +103,10 @@ export class GameEngine {
     });
     bus.subscribe(EVENTS.ACTION_RESTART_GAME, () => this.#restartDirect());
     bus.subscribe(EVENTS.ACTION_OPEN_DIFFICULTY, () => this.init());
-    bus.subscribe(EVENTS.ACTION_SET_LANGUAGE, ({ language }) => this.#handleSetLanguage(language));
     bus.subscribe(EVENTS.ON_DIALOGUE_COMPLETE, () => this.#handleDialogueComplete());
   }
 
-  #handleSetLanguage(language) {
-    if (!language || language === this.#language) return;
-    this.#language = language;
+  #publishLanguageSnapshot() {
     this.#eventBus.publish(EVENTS.ON_LANGUAGE_CHANGED, {
       language: this.#language,
       state: this.#state,
@@ -97,9 +116,6 @@ export class GameEngine {
       isMeltdown: this.#isMeltdown,
       endgame: this.#lastEndgame
     });
-    if (this.#lastDialogue) {
-      this.#publishDialogue(this.#lastDialogue, true);
-    }
   }
 
   #handleSelectDifficulty(difficultyId, skipIntro) {
@@ -142,8 +158,7 @@ export class GameEngine {
 
   #handleAdvanceIntro() {
     if (this.#state !== GAME_STATES.INTRO) return;
-    const isLast = this.#introIndex >= this.#dialogues.intro.length - 1;
-    if (isLast) {
+    if (this.#introIndex >= this.#dialogues.intro.length - 1) {
       this.#startFakeout();
       return;
     }
@@ -156,14 +171,9 @@ export class GameEngine {
     this.#setState(GAME_STATES.FAKEOUT);
     this.#awaitingFakeoutTyping = true;
     this.#eventBus.publish(EVENTS.ON_FAKEOUT_STARTED);
-    this.#publishDialogue({
-      ...this.#dialogues.fakeoutBeforeDrop,
-      controls: null
-    });
+    this.#publishDialogue({ ...this.#dialogues.fakeoutBeforeDrop, controls: null });
     this.#pendingTimeoutId = setTimeout(() => {
-      if (this.#awaitingFakeoutTyping) {
-        this.#scheduleBeatDrop();
-      }
+      if (this.#awaitingFakeoutTyping) this.#scheduleBeatDrop();
     }, this.#config.FAKEOUT_TYPING_ESTIMATE_MS);
   }
 
@@ -182,13 +192,8 @@ export class GameEngine {
   }
 
   #executeBeatDrop() {
-    this.#eventBus.publish(EVENTS.ON_FAKEOUT_BEAT_DROP, {
-      difficulty: this.#difficulty
-    });
-    this.#publishDialogue({
-      ...this.#dialogues.fakeoutAfterDrop,
-      controls: null
-    });
+    this.#eventBus.publish(EVENTS.ON_FAKEOUT_BEAT_DROP, { difficulty: this.#difficulty });
+    this.#publishDialogue({ ...this.#dialogues.fakeoutAfterDrop, controls: null });
     clearTimeout(this.#pendingTimeoutId);
     this.#pendingTimeoutId = setTimeout(() => {
       this.#setState(GAME_STATES.PLAYING);
@@ -199,13 +204,8 @@ export class GameEngine {
   #startPlayingImmediately() {
     this.#clearTimers();
     this.#setState(GAME_STATES.FAKEOUT);
-    this.#eventBus.publish(EVENTS.ON_FAKEOUT_BEAT_DROP, {
-      difficulty: this.#difficulty
-    });
-    this.#publishDialogue({
-      ...this.#dialogues.fakeoutAfterDrop,
-      controls: null
-    });
+    this.#eventBus.publish(EVENTS.ON_FAKEOUT_BEAT_DROP, { difficulty: this.#difficulty });
+    this.#publishDialogue({ ...this.#dialogues.fakeoutAfterDrop, controls: null });
     clearTimeout(this.#pendingTimeoutId);
     this.#pendingTimeoutId = setTimeout(() => {
       this.#setState(GAME_STATES.PLAYING);
@@ -236,12 +236,6 @@ export class GameEngine {
 
   #startRoundTimer() {
     clearInterval(this.#roundTimerId);
-    this.#eventBus.publish(EVENTS.ON_TIMER_TICK, {
-      remainingMs: this.#roundDurationMs,
-      totalMs: this.#roundDurationMs,
-      ratio: 1
-    });
-
     this.#roundTimerId = setInterval(() => {
       const elapsed = Date.now() - this.#roundStartTime;
       const remainingMs = Math.max(0, this.#roundDurationMs - elapsed);
@@ -252,22 +246,18 @@ export class GameEngine {
         totalMs: this.#roundDurationMs,
         ratio
       });
-
-      if (remainingMs <= 0) {
-        this.#handleTimeout();
-      }
+      if (remainingMs <= 0) this.#handleTimeout();
     }, this.#config.TIMER_INTERVAL_MS);
   }
 
   #handleSubmitAnswer(complexity) {
-    if (this.#state !== GAME_STATES.PLAYING || this.#isTransitioning) return;
+    if (this.#state !== GAME_STATES.PLAYING || this.#isTransitioning || this.#isPaused) return;
     if (!this.#currentChallenge) return;
 
     clearInterval(this.#roundTimerId);
     this.#isTransitioning = true;
 
-    const isCorrect = complexity === this.#currentChallenge.complexity;
-    if (isCorrect) {
+    if (complexity === this.#currentChallenge.complexity) {
       this.#processCorrectAnswer(complexity);
     } else {
       this.#processWrongAnswer(complexity);
@@ -296,12 +286,9 @@ export class GameEngine {
     });
 
     if (this.#checkVictory()) return;
-
-    const pool = wasMeltdown
-      ? this.#dialogues.correctMeltdown
-      : this.#dialogues.correctNormal;
+    const pool = wasMeltdown ? this.#dialogues.correctMeltdown : this.#dialogues.correctNormal;
     this.#publishDialogue({ ...this.#pickRandom(pool), controls: null });
-    this.#queueNextChallenge();
+    this.#queueNextChallenge(this.#config.ROUND_FEEDBACK_DELAY_MS);
   }
 
   #processWrongAnswer(selectedComplexity) {
@@ -315,10 +302,7 @@ export class GameEngine {
     });
 
     if (this.#checkDefeat()) return;
-
-    const pool = this.#isMeltdown
-      ? this.#dialogues.wrongMeltdown
-      : this.#dialogues.wrongNormal;
+    const pool = this.#isMeltdown ? this.#dialogues.wrongMeltdown : this.#dialogues.wrongNormal;
     this.#publishDialogue({ ...this.#pickRandom(pool), controls: null });
     this.#queueNextChallenge(this.#config.WRONG_FEEDBACK_DELAY_MS);
   }
@@ -337,19 +321,14 @@ export class GameEngine {
     });
 
     if (this.#checkDefeat()) return;
-
-    const pool = this.#isMeltdown
-      ? this.#dialogues.wrongMeltdown
-      : this.#dialogues.timeoutNormal;
+    const pool = this.#isMeltdown ? this.#dialogues.wrongMeltdown : this.#dialogues.timeoutNormal;
     this.#publishDialogue({ ...this.#pickRandom(pool), controls: null });
     this.#queueNextChallenge(this.#config.WRONG_FEEDBACK_DELAY_MS);
   }
 
-  #queueNextChallenge(delayMs = this.#config.ROUND_FEEDBACK_DELAY_MS) {
+  #queueNextChallenge(delayMs) {
     clearTimeout(this.#pendingTimeoutId);
-    this.#pendingTimeoutId = setTimeout(() => {
-      this.#loadNextChallenge();
-    }, delayMs);
+    this.#pendingTimeoutId = setTimeout(() => this.#loadNextChallenge(), delayMs);
   }
 
   #applyTemperatureDelta(delta) {
@@ -414,6 +393,7 @@ export class GameEngine {
     this.#clearTimers();
     this.#temperature = this.#config.INITIAL_TEMP;
     this.#score = 0;
+    this.#isPaused = false;
     this.#isTransitioning = false;
     this.#awaitingFakeoutTyping = false;
     this.#currentChallenge = null;
@@ -431,8 +411,7 @@ export class GameEngine {
     if (this.#deck.length === 0) {
       this.#deck = this.#shuffle([...this.#algorithms]);
       if (this.#deck.length > 1 && this.#deck[0].id === this.#lastChallengeId) {
-        const first = this.#deck.shift();
-        this.#deck.push(first);
+        this.#deck.push(this.#deck.shift());
       }
     }
     const next = this.#deck.shift();
@@ -450,14 +429,11 @@ export class GameEngine {
 
   #getRemainingRatio() {
     const elapsed = Date.now() - this.#roundStartTime;
-    const remaining = Math.max(0, this.#roundDurationMs - elapsed);
-    return remaining / this.#roundDurationMs;
+    return Math.max(0, this.#roundDurationMs - elapsed) / this.#roundDurationMs;
   }
 
   #computeDisplayDegrees(tempPercent) {
-    if (tempPercent <= 20) {
-      return Math.round(120 + (tempPercent / 20) * 370);
-    }
+    if (tempPercent <= 20) return Math.round(120 + (tempPercent / 20) * 370);
     if (tempPercent <= 75) {
       const ratio = (tempPercent - 20) / 55;
       return Math.round(490 + Math.pow(ratio, 2.05) * (6870 - 490));
@@ -486,10 +462,7 @@ export class GameEngine {
   #publishDialogue(rawPayload, instant = false) {
     this.#lastDialogue = rawPayload;
     const controls = rawPayload.controls
-      ? {
-          ...rawPayload.controls,
-          buttonLabel: this.#localize(rawPayload.controls.buttonLabel)
-        }
+      ? { ...rawPayload.controls, buttonLabel: this.#localize(rawPayload.controls.buttonLabel) }
       : null;
     this.#eventBus.publish(EVENTS.ON_DIALOGUE_SHOW, {
       text: this.#localize(rawPayload.text),

@@ -62,7 +62,7 @@ body.meltdown-ambient .ambient-backdrop {
     radial-gradient(circle at 50% 38%, rgba(255, 95, 15, 0.25), transparent 36%);
 }
 
-/* ==================== CONTÊINER PALCO (#game-stage) ==================== */
+/* ==================== CONTÊINER PALCO (#game-stage) & SHELL GLOBAL ==================== */
 
 .game-stage {
   position: relative;
@@ -73,7 +73,325 @@ body.meltdown-ambient .ambient-backdrop {
   transform-origin: center center;
   will-change: transform;
   container-type: size;
+  background: #06090e;
+  overflow: hidden;
+  box-shadow:
+    0 0 65px rgba(0, 0, 0, 0.96),
+    0 0 0 1px rgba(255, 130, 40, 0.25);
 }
+
+.shell-bar {
+  position: absolute;
+  top: 0%;
+  left: 0%;
+  width: 100%;
+  height: 4.8%;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: 26% 1fr 29%;
+  align-items: center;
+  padding: 0 2.2%;
+  background: linear-gradient(180deg, #1b222c 0%, #0d1219 100%);
+  border-bottom: 2px solid #4d3524;
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 128, 30, 0.55),
+    0 3px 12px rgba(0, 0, 0, 0.85);
+}
+
+.shell-bar-left,
+.shell-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 1.2cqmin;
+}
+
+.shell-bar-right {
+  justify-content: flex-end;
+}
+
+.shell-title {
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: clamp(10px, 2.2cqmin, 14px);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #9bf7ff;
+  text-shadow: 0 0 1.4cqmin rgba(0, 235, 255, 0.55);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shell-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 5.2cqmin;
+  padding: 0 1.8cqmin;
+  border-radius: 0.8cqmin;
+  border: 1px solid #485b70;
+  background: linear-gradient(180deg, #25303d 0%, #121820 100%);
+  color: #dcf9ff;
+  font-family: var(--font-display);
+  font-size: clamp(8px, 1.75cqmin, 11px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.shell-btn:hover {
+  transform: translateY(-0.2cqmin);
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 1.6cqmin rgba(0, 235, 255, 0.45);
+}
+
+.shell-btn-hub {
+  border-color: rgba(255, 165, 45, 0.65);
+  color: #ffd07a;
+}
+
+.shell-btn-hub:hover {
+  border-color: #ffae33;
+  box-shadow: 0 0 1.6cqmin rgba(255, 150, 30, 0.55);
+}
+
+.shell-btn-lang {
+  border-color: rgba(0, 225, 255, 0.5);
+  color: #9ffbff;
+}
+
+.shell-btn-mute {
+  width: 5.8cqmin;
+  padding: 0.9cqmin;
+  color: var(--neon-cyan);
+}
+
+.shell-btn-mute svg {
+  width: 100%;
+  height: 100%;
+}
+
+.shell-btn-mute.is-muted {
+  border-color: #ff2e3d;
+  background: linear-gradient(180deg, #4f1218 0%, #24070a 100%);
+  color: #ff6b75;
+  box-shadow: 0 0 1.5cqmin rgba(255, 30, 46, 0.55);
+}
+
+.scene-root {
+  position: absolute;
+  top: 4.8%;
+  left: 0%;
+  width: 100%;
+  height: 95.2%;
+  z-index: 10;
+  overflow: hidden;
+}
+
+/* ==================== HUB SCENE (CENTRAL DE SETORES) ==================== */
+
+.hub-scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 4.5% 5% 4%;
+  background:
+    radial-gradient(circle at 50% 18%, rgba(0, 210, 255, 0.18), transparent 52%),
+    radial-gradient(circle at 82% 88%, rgba(255, 110, 20, 0.16), transparent 46%),
+    linear-gradient(180deg, #0b1119 0%, #070b10 55%, #0c1016 100%);
+  overflow-y: auto;
+}
+
+.hub-bg-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(0, 235, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 235, 255, 0.04) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.hub-header {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  margin-bottom: 4.2%;
+  padding-bottom: 3.2%;
+  border-bottom: 1px solid rgba(255, 130, 35, 0.35);
+}
+
+.hub-kicker {
+  font-size: clamp(10px, 2.15cqmin, 13px);
+  letter-spacing: 0.18em;
+  color: var(--neon-amber);
+  margin-bottom: 0.8cqmin;
+}
+
+.hub-title {
+  font-family: var(--font-display);
+  font-size: clamp(20px, 5.2cqmin, 32px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #d8fbff;
+  text-shadow: 0 0 2.4cqmin rgba(0, 235, 255, 0.55);
+  margin-bottom: 1.2cqmin;
+}
+
+.hub-subtitle {
+  font-size: clamp(11px, 2.55cqmin, 15px);
+  line-height: 1.35;
+  color: #9ec0d4;
+}
+
+.hub-sector-list {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2.6cqmin;
+  flex: 1;
+}
+
+.sector-card {
+  position: relative;
+  width: 100%;
+  text-align: left;
+  padding: 3.2cqmin 3.6cqmin;
+  background: linear-gradient(155deg, rgba(22, 31, 43, 0.94) 0%, rgba(10, 15, 22, 0.96) 100%);
+  border: 1px solid #35495e;
+  border-left: 1.1cqmin solid var(--card-accent, var(--neon-cyan));
+  clip-path: polygon(
+    2.4cqmin 0, calc(100% - 2.4cqmin) 0,
+    100% 2.4cqmin, 100% calc(100% - 2.4cqmin),
+    calc(100% - 2.4cqmin) 100%, 2.4cqmin 100%,
+    0 calc(100% - 2.4cqmin), 0 2.4cqmin
+  );
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.sector-card[data-accent="cyan"] { --card-accent: var(--neon-cyan); }
+.sector-card[data-accent="amber"] { --card-accent: var(--neon-amber); }
+.sector-card[data-accent="orange"] { --card-accent: var(--neon-orange); }
+.sector-card[data-accent="purple"] { --card-accent: #b86bff; }
+
+.sector-card.is-ready {
+  cursor: pointer;
+  border-color: color-mix(in srgb, var(--card-accent) 55%, #2b3a4a);
+  box-shadow:
+    0 0 2.8cqmin color-mix(in srgb, var(--card-accent) 22%, transparent),
+    inset 0 0 2.4cqmin color-mix(in srgb, var(--card-accent) 10%, transparent);
+}
+
+.sector-card.is-ready:hover {
+  transform: translateY(-0.45cqmin);
+  border-color: var(--card-accent);
+  filter: brightness(1.08);
+  box-shadow: 0 0 4.2cqmin color-mix(in srgb, var(--card-accent) 42%, transparent);
+}
+
+.sector-card.is-locked {
+  opacity: 0.56;
+  cursor: not-allowed;
+  filter: saturate(0.55);
+}
+
+.sector-card-top {
+  display: flex;
+  align-items: center;
+  gap: 1.4cqmin;
+  margin-bottom: 1.2cqmin;
+}
+
+.sector-code {
+  font-family: var(--font-display);
+  font-size: clamp(10px, 2.2cqmin, 14px);
+  font-weight: 900;
+  color: var(--card-accent);
+  letter-spacing: 0.1em;
+}
+
+.sector-tag {
+  font-size: clamp(9px, 1.9cqmin, 12px);
+  padding: 0.35cqmin 1.2cqmin;
+  border-radius: 0.6cqmin;
+  background: rgba(255, 255, 255, 0.07);
+  color: #cde8f6;
+}
+
+.sector-status {
+  margin-left: auto;
+  font-family: var(--font-display);
+  font-size: clamp(8px, 1.7cqmin, 11px);
+  font-weight: 700;
+  padding: 0.35cqmin 1.1cqmin;
+  border-radius: 0.6cqmin;
+  letter-spacing: 0.08em;
+}
+
+.sector-card.is-ready .sector-status {
+  background: rgba(34, 255, 102, 0.16);
+  border: 1px solid rgba(34, 255, 102, 0.55);
+  color: var(--neon-green);
+}
+
+.sector-card.is-locked .sector-status {
+  background: rgba(255, 180, 40, 0.12);
+  border: 1px solid rgba(255, 180, 40, 0.35);
+  color: #caa66e;
+}
+
+.sector-title {
+  font-family: var(--font-tech);
+  font-size: clamp(16px, 4cqmin, 24px);
+  font-weight: 700;
+  color: #f0fdff;
+  margin-bottom: 0.8cqmin;
+}
+
+.sector-desc {
+  font-size: clamp(11px, 2.35cqmin, 14px);
+  line-height: 1.35;
+  color: #9cb6c8;
+  margin-bottom: 2cqmin;
+}
+
+.sector-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 1.4cqmin;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sector-progress {
+  font-size: clamp(9px, 1.95cqmin, 12px);
+  color: #82a3b8;
+}
+
+.sector-progress strong {
+  color: var(--neon-green);
+  font-family: var(--font-display);
+}
+
+.sector-cta {
+  font-family: var(--font-display);
+  font-size: clamp(10px, 2.05cqmin, 13px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--card-accent);
+}
+
+.sector-card.is-locked .sector-cta {
+  color: #7c8d9c;
+}
+
+/* ==================== SECTOR 7G CONSOLE CHASSIS ==================== */
 
 .console-chassis {
   position: relative;
@@ -81,9 +399,6 @@ body.meltdown-ambient .ambient-backdrop {
   height: 100%;
   background: #06090e;
   overflow: hidden;
-  box-shadow:
-    0 0 65px rgba(0, 0, 0, 0.96),
-    0 0 0 1px rgba(255, 130, 40, 0.22);
   transition: box-shadow 0.55s ease;
 }
 
@@ -115,8 +430,7 @@ body.meltdown-ambient .ambient-backdrop {
 .reactor-bg-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: center top;
+  object-fit: fill;
   display: block;
   transition: filter 0.75s ease, transform 0.75s ease;
   animation: bgBreathing 6s ease-in-out infinite alternate;

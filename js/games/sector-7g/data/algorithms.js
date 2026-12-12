@@ -69,7 +69,7 @@ export const ALGORITHMS = Object.freeze([
   },
   {
     id: 'prim-heap',
-    name: { pt: 'Prim (com Heap)', en: "Prim's (with Heap)" },
+    name: { pt: 'Algoritmo de Prim (com Heap)', en: "Prim's Algorithm (with Heap)" },
     complexity: 'O(E log V)'
   },
   {
@@ -81,7 +81,7 @@ export const ALGORITHMS = Object.freeze([
   // O(V²) - quadratic
   {
     id: 'dijkstra-matrix',
-    name: { pt: 'Dijkstra (Matriz de Adjacência)', en: 'Dijkstra (Adjacency Matrix)' },
+    name: { pt: 'Dijkstra (Matriz de Adjacência / sem Heap)', en: 'Dijkstra (Adjacency Matrix / no Heap)' },
     complexity: 'O(V²)'
   },
   {
@@ -93,12 +93,12 @@ export const ALGORITHMS = Object.freeze([
   // O(V!) - factorial
   {
     id: 'tsp-bruteforce',
-    name: { pt: 'Caixeiro Viajante - Força Bruta', en: 'Traveling Salesman - Brute Force' },
+    name: { pt: 'Caixeiro Viajante (Força Bruta)', en: 'Traveling Salesman (Brute Force)' },
     complexity: 'O(V!)'
   },
   {
     id: 'hamiltonian-perm',
-    name: { pt: 'Ciclo Hamiltoniano - Permutação', en: 'Hamiltonian Cycle - Permutation' },
+    name: { pt: 'Busca de Ciclo Hamiltoniano (Permutação)', en: 'Hamiltonian Cycle Search (Permutation)' },
     complexity: 'O(V!)'
   }
 ]);
